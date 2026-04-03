@@ -1,0 +1,6 @@
+pydub
+sounddevice
+soundfile
+openai-whisper
+prompt_toolkit
+numpy
