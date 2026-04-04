@@ -26,6 +26,7 @@ except Exception:
 from pydub import AudioSegment
 
 from detector import detect_phrases
+from i18n import t, set_language
 from state import AppState, Phrase, state_path_for
 
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aiff"}
@@ -66,50 +67,50 @@ def pick_input_file(input_dir: Path) -> Path:
         if f.is_file() and f.suffix.lower() in AUDIO_EXTENSIONS
     )
     if not files:
-        print(f"No audio files found in {input_dir}")
+        print(t("no_audio_files", path=input_dir))
         sys.exit(1)
     if len(files) == 1:
-        print(f"  Found: {files[0].name}")
+        print(t("using_file", name=files[0].name))
         return files[0]
 
-    print("  Available files:")
+    print(t("available_files"))
     for i, f in enumerate(files, 1):
         size_mb = f.stat().st_size / 1_048_576
         print(f"  [{i}] {f.name}  ({size_mb:.1f} MB)")
 
     while True:
-        raw = input("  Pick a file [1]: ").strip()
+        raw = input(t("pick_file_prompt")).strip()
         if raw == "":
             return files[0]
         if raw.isdigit() and 1 <= int(raw) <= len(files):
             return files[int(raw) - 1]
-        print(f"  Enter a number between 1 and {len(files)}.")
+        print(t("enter_num", n=len(files)))
 
 
 def _pick_output_subdir(workdir: Path) -> Path:
     """List subfolders under workdir/output/ and let the user pick one."""
     output_root = workdir / "output"
     if not output_root.is_dir():
-        print(f"Error: output/ folder not found inside {workdir}")
+        print(t("no_output_folder", path=workdir))
         raise SystemExit(1)
     dirs = sorted(d for d in output_root.iterdir() if d.is_dir())
     if not dirs:
-        print(f"No subfolders found in {output_root}")
+        print(t("no_subfolders", path=output_root))
         raise SystemExit(1)
     if len(dirs) == 1:
-        print(f"  Using: {dirs[0].name}/")
+        print(t("using_dir", name=dirs[0].name))
         return dirs[0]
-    print("  Available output folders:")
+    print(t("available_folders"))
     for i, d in enumerate(dirs, 1):
         n = sum(1 for f in d.iterdir() if f.suffix.lower() == ".wav")
         print(f"  [{i}] {d.name}/  ({n} WAV files)")
     while True:
-        raw = input("  Pick a folder [1]: ").strip()
+        raw = input(t("pick_folder_prompt")).strip()
         if raw in ("", "1"):
             return dirs[0]
         if raw.isdigit() and 1 <= int(raw) <= len(dirs):
             return dirs[int(raw) - 1]
-        print(f"  Enter a number between 1 and {len(dirs)}.")
+        print(t("enter_num", n=len(dirs)))
 
 
 def _pick_mapping_state(workdir: Path):
@@ -117,21 +118,21 @@ def _pick_mapping_state(workdir: Path):
     from va_mapping import VAMappingState
     files = sorted(workdir.glob("*.mapping_state.json"))
     if not files:
-        print(f"No mapping state files found in {workdir}")
+        print(t("no_state_files", path=workdir))
         raise SystemExit(1)
     if len(files) == 1:
-        print(f"  Using: {files[0].name}")
+        print(t("using_state", name=files[0].name))
         return VAMappingState.load(files[0])
-    print("  Available mapping states:")
+    print(t("available_states"))
     for i, f in enumerate(files, 1):
         print(f"  [{i}] {f.name}")
     while True:
-        raw = input("  Pick [1]: ").strip()
+        raw = input(t("pick_state_prompt")).strip()
         if raw in ("", "1"):
             return VAMappingState.load(files[0])
         if raw.isdigit() and 1 <= int(raw) <= len(files):
             return VAMappingState.load(files[int(raw) - 1])
-        print(f"  Enter a number between 1 and {len(files)}.")
+        print(t("enter_num", n=len(files)))
 
 
 def _run_va_mapping(args) -> None:
@@ -140,48 +141,49 @@ def _run_va_mapping(args) -> None:
     from va_mapping import VAMappingState, mapping_state_path
     from va_mapping_editor import run_editor as run_mapping_editor
 
-    reactions_md = Path(__file__).parent / "available_reactions.md"
+    _base = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).parent
+    reactions_md = _base / "available_reactions.md"
 
     workdir = Path(args.workdir_flag or args.workdir or ".").resolve()
     if not workdir.is_dir():
-        print(f"Error: directory not found: {workdir}")
+        print(t("error_dir_not_found", path=workdir))
         raise SystemExit(1)
 
-    print("VA Mapping:")
-    print("  [1] Map files")
-    print("  [2] Export files")
+    print(t("va_mapping_header"))
+    print(t("va_map_files"))
+    print(t("va_export_files"))
     while True:
-        raw = input("  Choice [1]: ").strip()
+        raw = input(t("choice_prompt")).strip()
         if raw in ("", "1"):
             va_action = "map"
             break
         if raw == "2":
             va_action = "export"
             break
-        print("  Enter 1 or 2.")
+        print(t("enter_1_or_2"))
 
     print()
 
     if va_action == "map":
-        print(f"Working directory: {workdir}")
+        print(t("working_dir", path=workdir))
         output_subdir = _pick_output_subdir(workdir)
         state_path = mapping_state_path(output_subdir, workdir)
 
         if state_path.exists():
-            print(f"Resuming from {state_path.name} …")
+            print(t("resuming_from", name=state_path.name))
             state = VAMappingState.load(state_path)
             pending = sum(1 for f in state.files if state.status(f) == "pending")
-            print(f"  {len(state.files)} files total, {pending} pending")
-            print(f"  Resuming at file {state.current_index + 1}")
+            print(t("files_total_pending", total=len(state.files), pending=pending))
+            print(t("resuming_at_file", idx=state.current_index + 1))
         else:
             wav_files = sorted(
                 f.name for f in output_subdir.iterdir()
                 if f.suffix.lower() == ".wav"
             )
             if not wav_files:
-                print(f"No WAV files found in {output_subdir}")
+                print(t("no_wav_files", path=output_subdir))
                 raise SystemExit(1)
-            print(f"  Found {len(wav_files)} WAV files")
+            print(t("found_wav", n=len(wav_files)))
             state = VAMappingState(
                 output_dir=str(output_subdir),
                 current_index=0,
@@ -190,17 +192,17 @@ def _run_va_mapping(args) -> None:
             )
             state.save(state_path)
 
-        print("Parsing reaction tree …")
+        print(t("parsing_tree"))
         roots = parse_reactions(reactions_md)
         apply_custom_folders(roots, state.custom_folders)
         print()
         run_mapping_editor(state, state_path, roots, workdir)
 
     else:  # export
-        print(f"Working directory: {workdir}")
+        print(t("working_dir", path=workdir))
         state = _pick_mapping_state(workdir)
         if not state.mappings:
-            print("  No mappings recorded yet.")
+            print(t("no_mappings"))
             return
 
         output_subdir = Path(state.output_dir)
@@ -208,32 +210,50 @@ def _run_va_mapping(args) -> None:
         for filename, dest_path in state.mappings.items():
             src = output_subdir / filename
             if not src.exists():
-                print(f"  Warning: source not found: {src}")
+                print(t("warning_source", path=src))
                 continue
             dst_dir = workdir / "mappings" / "sounds" / dest_path
             dst_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst_dir / filename)
             copied += 1
 
-        print(f"  Exported {copied} files to mappings/sounds/")
+        print(t("exported_n_files", n=copied))
+
+
+def _pick_language() -> None:
+    """Show bilingual language prompt and set the active language."""
+    print("Select language / Выберите язык:")
+    print("  [1] English")
+    print("  [2] Русский")
+    while True:
+        raw = input("  Choice [1] / Выбор [1]: ").strip()
+        if raw in ("", "1"):
+            set_language("en")
+            return
+        if raw == "2":
+            set_language("ru")
+            return
+        print("  1 / 2")
 
 
 def pick_mode() -> str:
     """Ask the user which mode to run and return the choice."""
-    print("Select mode:")
-    print("  [1] Split Voicelines")
-    print("  [2] VA Mapping")
+    print(t("select_mode"))
+    print(t("mode_split"))
+    print(t("mode_va_mapping"))
     while True:
-        raw = input("  Choice [1]: ").strip()
+        raw = input(t("choice_prompt")).strip()
         if raw in ("", "1"):
             return "split"
         if raw == "2":
             return "va_mapping"
-        print("  Enter 1 or 2.")
+        print(t("enter_1_or_2"))
 
 
 def main() -> None:
     args = parse_args()
+    _pick_language()
+    print()
 
     mode = pick_mode()
     print()
@@ -244,18 +264,18 @@ def main() -> None:
 
     workdir = Path(args.workdir_flag or args.workdir or ".").resolve()
     if not workdir.is_dir():
-        print(f"Error: directory not found: {workdir}")
+        print(t("error_dir_not_found", path=workdir))
         sys.exit(1)
 
     input_dir  = workdir / "input"
 
     if not input_dir.is_dir():
-        print(f"Error: input/ folder not found inside {workdir}")
+        print(t("error_input_missing", path=workdir))
         sys.exit(1)
 
-    print(f"Working directory: {workdir}")
+    print(t("working_dir", path=workdir))
     input_path = pick_input_file(input_dir)
-    print(f"  Using: {input_path.name}")
+    print(t("using_file", name=input_path.name))
 
     output_dir = workdir / "output" / input_path.stem
     state_path = state_path_for(input_path, workdir)
@@ -268,18 +288,18 @@ def main() -> None:
 
     # Load or create state
     if state_path.exists():
-        print(f"Resuming from {state_path.name} …")
+        print(t("resuming_from", name=state_path.name))
         state = AppState.load(state_path)
         pending = sum(1 for p in state.phrases if p.status == "pending")
         done = len(state.phrases) - pending
-        print(f"  {len(state.phrases)} phrases total, {done} done, {pending} pending")
-        print(f"  Resuming at phrase {state.current_index + 1}")
-        print(f"  Last saved: {state.last_saved}")
+        print(t("phrases_total", total=len(state.phrases), done=done, pending=pending))
+        print(t("resuming_at_phrase", idx=state.current_index + 1))
+        print(t("last_saved", time=state.last_saved))
     else:
-        print(f"Loading {input_path.name} …")
+        print(t("loading_file", name=input_path.name))
         audio_for_detect = AudioSegment.from_file(str(input_path))
-        print(f"  Duration: {len(audio_for_detect) / 1000:.1f}s")
-        print("Detecting phrases …")
+        print(t("duration", dur=len(audio_for_detect) / 1000))
+        print(t("detecting_phrases"))
         ranges = detect_phrases(
             audio_for_detect,
             silence_thresh_db=args.silence_thresh,
@@ -287,7 +307,7 @@ def main() -> None:
             pad_ms=args.pad,
             seek_step_ms=10,
         )
-        print(f"  Found {len(ranges)} phrases")
+        print(t("found_phrases", n=len(ranges)))
 
         phrases = [
             Phrase(
@@ -311,22 +331,22 @@ def main() -> None:
         state.save(state_path)
 
     # Load full audio into memory
-    print("Loading audio into memory …")
+    print(t("loading_audio"))
     audio = AudioSegment.from_file(str(input_path))
 
     # Init transcriber
     transcriber = None
     if not args.no_transcribe:
         try:
-            print(f"Loading Whisper model '{args.model}' …")
+            print(t("loading_whisper", model=args.model))
             from transcriber import Transcriber
             transcriber = Transcriber(model_name=args.model, language=args.language)
             transcriber._load_model()
-            print("  Whisper ready.")
+            print(t("whisper_ready"))
         except ImportError:
-            print("  openai-whisper not installed — transcription disabled.")
+            print(t("whisper_not_installed"))
         except Exception as e:
-            print(f"  Whisper failed to load ({e}) — transcription disabled.")
+            print(t("whisper_load_failed", e=e))
 
     print()
     from editor import run_editor

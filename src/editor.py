@@ -25,10 +25,12 @@ from typing import Optional
 from prompt_toolkit import prompt as pt_prompt
 from prompt_toolkit.formatted_text import HTML
 from prompt_toolkit.input import create_input
+from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.keys import Keys
 from pydub import AudioSegment
 
 from exporter import export_phrase
+from i18n import t, t_status
 from player import Player
 from state import AppState, Phrase
 from transcriber import Transcriber
@@ -70,36 +72,36 @@ def _render(state: AppState, phrase: Phrase, selected: str, playing: bool, audio
     total = len(state.phrases)
     dur = (phrase.end_ms - phrase.start_ms) / 1000
 
-    play_indicator = " ▶ PLAYING" if playing else ""
+    play_indicator = t("playing") if playing else ""
 
     sep = "─" * 55
     print(sep)
-    print(f"  Phrase {phrase.index + 1} / {total}  [{phrase.status}]{play_indicator}")
+    print(t("phrase_header", idx=phrase.index + 1, total=total, status=t_status(phrase.status), play=play_indicator))
     print(sep)
 
     start_marker = " ◀" if selected == "start" else "  "
     end_marker   = " ◀" if selected == "end"   else "  "
-    print(f"  Start : {_fmt_ms(phrase.start_ms)}{start_marker}")
+    print(t("start_label", time=_fmt_ms(phrase.start_ms), marker=start_marker))
 
     start_wave, end_wave = render_boundaries(audio, phrase.start_ms, phrase.end_ms)
     print(f"  {start_wave}")
 
-    print(f"  End   : {_fmt_ms(phrase.end_ms)}{end_marker}  (dur: {dur:.3f}s)")
+    print(t("end_label", time=_fmt_ms(phrase.end_ms), marker=end_marker, dur=dur))
     print(f"  {end_wave}")
 
     if phrase.transcription_done:
-        text = phrase.transcription or "(empty)"
+        text = phrase.transcription or t("transcription_empty")
     elif phrase.transcription is None:
-        text = "… transcribing …"
+        text = t("transcribing")
     else:
         text = phrase.transcription
 
-    print(f"  Text  : {text}")
+    print(t("text_label", text=text))
     print(sep)
-    print("  [SPACE] Play/stop   [E] Export   [S] Skip   [N] Next")
-    print("  [↑ ↓] Toggle start/end boundary")
-    print("  [← →] ±100ms   [, .] ±10ms")
-    print("  [R] Reset bounds   [T] Re-transcribe   [J] Jump   [Q] Quit")
+    print(t("help_playback"))
+    print(t("help_boundary"))
+    print(t("help_adjust"))
+    print(t("help_misc"))
     print(sep)
 
 
@@ -202,25 +204,31 @@ def run_editor(
                 elif k in ("t", "T"):
                     player.stop()
                     if transcriber:
-                        print("\n  Transcribing… (this may take a few seconds)")
+                        print(t("transcribing_msg"))
                         transcriber.retranscribe(phrase, audio)
                     else:
-                        print("\n  Whisper not available.")
+                        print(t("whisper_unavailable"))
 
                 # --- Export ---
                 elif k in ("e", "E"):
                     player.stop()
                     suggested = phrase.transcription or f"phrase_{phrase.index + 1:04d}"
                     print()
+                    _kb = KeyBindings()
+
+                    @_kb.add("C")
+                    def _clear(event):
+                        event.app.current_buffer.reset()
+
                     try:
-                        name = pt_prompt("  Filename: ", default=suggested)
+                        name = pt_prompt(t("filename_prompt"), default=suggested, key_bindings=_kb)
                     except (KeyboardInterrupt, EOFError):
                         break
                     if name.strip():
                         out_path = export_phrase(audio, phrase, name.strip(), output_dir)
                         phrase.status = "exported"
                         phrase.export_filename = out_path.name
-                        print(f"\n  Exported: {out_path}")
+                        print(t("exported_msg", path=out_path))
                         state.save(state_path)
                         _advance()
 
@@ -230,6 +238,13 @@ def run_editor(
                     phrase.status = "skipped"
                     state.save(state_path)
                     _advance()
+
+                # --- Previous (browse without action) ---
+                elif k in ("p", "P"):
+                    player.stop()
+                    prv = state.current_index - 1
+                    if prv >= 0:
+                        state.current_index = prv
 
                 # --- Next (browse without action) ---
                 elif k in ("n", "N"):
@@ -243,7 +258,7 @@ def run_editor(
                     player.stop()
                     print()
                     try:
-                        raw = pt_prompt("  Jump to (HH:MM:SS or MM:SS): ")
+                        raw = pt_prompt(t("jump_prompt"))
                     except (KeyboardInterrupt, EOFError):
                         break
                     target_ms = _parse_mmss(raw)
@@ -251,14 +266,14 @@ def run_editor(
                         idx = _find_nearest_phrase(state.phrases, target_ms)
                         state.current_index = idx
                     else:
-                        print("  Invalid format. Use MM:SS or HH:MM:SS.")
+                        print(t("invalid_time"))
                         import time; time.sleep(1)
 
                 # --- Quit ---
                 elif k in ("q", "Q", Keys.ControlC, Keys.ControlD):
                     player.stop()
                     state.save(state_path)
-                    print("\n  State saved. Bye.")
+                    print(t("state_saved"))
                     return
 
                 break  # process only first key per render cycle

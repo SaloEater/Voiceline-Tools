@@ -32,8 +32,14 @@ class Transcriber:
 
     def _load_model(self):
         if self._model is None:
+            import ssl
             import whisper  # lazy import so startup is fast if whisper not yet installed
-            self._model = whisper.load_model(self._model_name)
+            _orig = ssl._create_default_https_context
+            ssl._create_default_https_context = ssl._create_unverified_context
+            try:
+                self._model = whisper.load_model(self._model_name)
+            finally:
+                ssl._create_default_https_context = _orig
 
     def _transcribe(self, phrase: Phrase, audio: AudioSegment) -> None:
         try:

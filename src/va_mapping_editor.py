@@ -21,6 +21,7 @@ from prompt_toolkit.input import create_input
 from prompt_toolkit.keys import Keys
 from pydub import AudioSegment
 
+from i18n import t, t_status
 from player import Player
 from tree_parser import TreeNode, flat_visible
 from va_mapping import VAMappingState
@@ -88,15 +89,15 @@ def _render(
 
     sep_full = "─" * (_LEFT_W + 1 + 3 + 45)
     print(sep_full)
-    print(f"  File {idx} / {total}  [{status}]")
+    print(t("file_header", idx=idx, total=total, status=t_status(status)))
     print(sep_full)
 
-    play_ind = "  ▶ PLAYING" if playing else ""
+    play_ind = t("playing") if playing else ""
     left_lines = [
         _pad(filename, _LEFT_W),
         _pad(f"{duration_s:.2f}s{play_ind}", _LEFT_W),
         _pad("", _LEFT_W),
-        _pad("[SPACE] Play/stop", _LEFT_W),
+        _pad(t("map_help_play"), _LEFT_W),
     ]
 
     tree_all = _build_tree_lines(roots, visible, tree_cursor)
@@ -115,8 +116,8 @@ def _render(
         for i, dest in enumerate(state.recent_destinations, 1):
             label = dest.split("/")[-1]  # show only leaf name for brevity
             print(f"  [{i}] {label}")
-    print("  [C] Create folder   [E] Map to selected   [S] Skip   [Q] Quit")
-    print("  [↑ ↓] Navigate tree   [→] Expand   [←] Collapse")
+    print(t("map_help_controls"))
+    print(t("map_help_nav"))
     print(sep_full)
 
 
@@ -288,14 +289,14 @@ def run_editor(
                     if tree_cursor < len(visible):
                         selected = visible[tree_cursor]
                         if selected.is_group or not selected.path:
-                            print("\n  Cannot map to a group — navigate to a subfolder first.")
+                            print(t("cannot_map_group"))
                             import time; time.sleep(1)
                             break
                         player.stop()
                         filename = _current_file()
                         src = output_dir / filename
                         if not src.exists():
-                            print(f"\n  Source file not found: {src}")
+                            print(t("source_not_found", path=src))
                             import time; time.sleep(1.5)
                             break
                         state.mappings[filename] = selected.path
@@ -338,7 +339,7 @@ def run_editor(
                         if not selected.is_group and selected.path:
                             print()
                             try:
-                                folder_name = pt_prompt("  New folder name: ").strip()
+                                folder_name = pt_prompt(t("new_folder_prompt")).strip()
                             except (KeyboardInterrupt, EOFError):
                                 break
                             if folder_name:
@@ -365,7 +366,7 @@ def run_editor(
                 elif k in ("q", "Q", Keys.ControlC, Keys.ControlD):
                     player.stop()
                     state.save(state_path)
-                    print("\n  State saved. Bye.")
+                    print(t("state_saved"))
                     return
 
                 break
