@@ -97,8 +97,10 @@ def _render(state: AppState, phrase: Phrase, selected: str, playing: bool, audio
         text = phrase.transcription
 
     print(t("text_label", text=text))
+    if phrase.export_filename:
+        print(t("file_label", filename=phrase.export_filename))
     print(sep)
-    print(t("help_playback"))
+    print(t("help_playback_replace" if phrase.export_filename else "help_playback"))
     print(t("help_boundary"))
     print(t("help_adjust"))
     print(t("help_misc"))
@@ -212,7 +214,10 @@ def run_editor(
                 # --- Export ---
                 elif k in ("e", "E"):
                     player.stop()
-                    suggested = phrase.transcription or f"phrase_{phrase.index + 1:04d}"
+                    if phrase.export_filename:
+                        suggested = Path(phrase.export_filename).stem[:-6]  # strip trailing _XXXXX hash
+                    else:
+                        suggested = phrase.transcription or f"phrase_{phrase.index + 1:04d}"
                     print()
                     _kb = KeyBindings()
 
@@ -225,6 +230,8 @@ def run_editor(
                     except (KeyboardInterrupt, EOFError):
                         break
                     if name.strip():
+                        if phrase.export_filename:
+                            (output_dir / phrase.export_filename).unlink(missing_ok=True)
                         out_path = export_phrase(audio, phrase, name.strip(), output_dir)
                         phrase.status = "exported"
                         phrase.export_filename = out_path.name
